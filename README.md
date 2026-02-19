@@ -43,7 +43,7 @@ npm start
 
 Interface web: `http://localhost:3000`
 
-## rapport (court)
+## rapport
 
 ### Architecture choisie
 - `Indexer`: lit les logs `Transfer` par batch
