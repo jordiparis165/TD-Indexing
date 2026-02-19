@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+.env
+_docx_extract_*/
+TD-indexing.zip
+*.log
+*.db-shm
+*.db-wal

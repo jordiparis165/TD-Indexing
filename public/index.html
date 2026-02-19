@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ERC20 Transfers Monitor</title>
+    <style>
+      :root {
+        --bg: #f3f7f9;
+        --surface: #ffffff;
+        --text: #0d1b2a;
+        --muted: #546a7b;
+        --accent: #0f6cbd;
+        --line: #d2dce3;
+        --ok: #0f9d58;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+        background:
+          radial-gradient(circle at top right, #dff0ff 0, transparent 35%),
+          radial-gradient(circle at bottom left, #d5f7e8 0, transparent 35%),
+          var(--bg);
+        color: var(--text);
+      }
+      .container {
+        max-width: 1100px;
+        margin: 24px auto;
+        padding: 0 16px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+        box-shadow: 0 8px 24px rgba(13, 27, 42, 0.06);
+      }
+      h1 {
+        margin-top: 0;
+        font-size: 1.8rem;
+      }
+      .status {
+        color: var(--ok);
+        font-weight: 600;
+      }
+      .grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        margin: 16px 0;
+      }
+      label {
+        display: block;
+        font-size: 0.85rem;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+      input {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px;
+        font-size: 0.95rem;
+      }
+      button {
+        border: none;
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 0.95rem;
+        cursor: pointer;
+        color: #fff;
+        background: var(--accent);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+        padding: 9px 6px;
+        font-size: 0.86rem;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      code {
+        font-family: Consolas, "Courier New", monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="card">
+        <h1>Indexeur ERC20 Transfer</h1>
+        <div class="status" id="status">Connexion...</div>
+        <div id="lastBlock">Dernier bloc indexé: n/a</div>
+      </div>
+
+      <div class="card" style="margin-top: 16px">
+        <div class="grid">
+          <div>
+            <label for="sender">Sender</label>
+            <input id="sender" placeholder="0x..." />
+          </div>
+          <div>
+            <label for="receiver">Receiver</label>
+            <input id="receiver" placeholder="0x..." />
+          </div>
+          <div>
+            <label for="token">Token</label>
+            <input id="token" placeholder="0x..." />
+          </div>
+          <div>
+            <label for="block">Block Number</label>
+            <input id="block" placeholder="7000000" />
+          </div>
+        </div>
+        <button id="applyFilters">Appliquer les filtres</button>
+      </div>
+
+      <div class="card" style="margin-top: 16px">
+        <table>
+          <thead>
+            <tr>
+              <th>Block</th>
+              <th>Token</th>
+              <th>From</th>
+              <th>To</th>
+              <th>Value</th>
+              <th>Tx</th>
+            </tr>
+          </thead>
+          <tbody id="transfersBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <script>
+      const transfersBody = document.getElementById("transfersBody");
+      const statusEl = document.getElementById("status");
+      const lastBlockEl = document.getElementById("lastBlock");
+      const senderInput = document.getElementById("sender");
+      const receiverInput = document.getElementById("receiver");
+      const tokenInput = document.getElementById("token");
+      const blockInput = document.getElementById("block");
+      const maxRows = 80;
+
+      const shortHex = (value) =>
+        value ? `${value.slice(0, 8)}...${value.slice(-6)}` : "";
+
+      const renderRow = (event, prepend = true) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${event.blockNumber}</td>
+          <td><code>${shortHex(event.tokenAddress)}</code></td>
+          <td><code>${shortHex(event.from)}</code></td>
+          <td><code>${shortHex(event.to)}</code></td>
+          <td><code>${event.value}</code></td>
+          <td><code>${shortHex(event.transactionHash)}</code></td>
+        `;
+        if (prepend && transfersBody.firstChild) {
+          transfersBody.insertBefore(tr, transfersBody.firstChild);
+        } else {
+          transfersBody.appendChild(tr);
+        }
+        while (transfersBody.children.length > maxRows) {
+          transfersBody.removeChild(transfersBody.lastChild);
+        }
+      };
+
+      const buildQuery = () => {
+        const params = new URLSearchParams();
+        if (senderInput.value.trim()) params.set("sender", senderInput.value.trim());
+        if (receiverInput.value.trim()) params.set("receiver", receiverInput.value.trim());
+        if (tokenInput.value.trim()) params.set("token", tokenInput.value.trim());
+        if (blockInput.value.trim()) params.set("blockNumber", blockInput.value.trim());
+        params.set("limit", "50");
+        return params.toString();
+      };
+
+      const loadInitial = async () => {
+        const response = await fetch(`/api/transfers?${buildQuery()}`);
+        const payload = await response.json();
+        transfersBody.innerHTML = "";
+        payload.data.forEach((event) => renderRow(event, false));
+      };
+
+      document.getElementById("applyFilters").addEventListener("click", () => {
+        loadInitial().catch((error) => {
+          statusEl.textContent = `Erreur requete: ${error.message}`;
+        });
+      });
+
+      const events = new EventSource("/api/stream");
+      events.onmessage = (raw) => {
+        const payload = JSON.parse(raw.data);
+        if (payload.type === "connected") {
+          statusEl.textContent = "SSE connecte";
+          if (payload.lastProcessedBlock !== null) {
+            lastBlockEl.textContent = `Dernier bloc indexe: ${payload.lastProcessedBlock}`;
+          }
+          return;
+        }
+        if (payload.type === "transfer") {
+          renderRow(payload.event, true);
+          lastBlockEl.textContent = `Dernier bloc indexe: ${payload.event.blockNumber}`;
+        }
+      };
+      events.onerror = () => {
+        statusEl.textContent = "Connexion SSE interrompue";
+      };
+
+      loadInitial().catch((error) => {
+        statusEl.textContent = `Erreur initiale: ${error.message}`;
+      });
+    </script>
+  </body>
+</html>
